@@ -2,58 +2,100 @@
 
 import logging
 import os
-from contextlib import asynccontextmanager
+import sys
 
-from . import MOUNT_PATH
+from starlette.responses import JSONResponse
+from starlette.routing import Mount, Route
+
+from . import MOUNT_PATH, VERSION
+from .compat import annotated_parameters
 from .config import DATA_DIR
+from .runtime import MountedRuntime
 
 logger = logging.getLogger("SD-Tagger")
 MODEL_DIR_OPTION = "tagger_model_dir"
 ORIGINS_OPTION = "tagger_allowed_origins"
 
 
-def on_app_started(demo, app):
-    """Mount Omokage below WebUI's routes; its lifespan and its state belong to WebUI from here on."""
-    if any(getattr(route, "path", None) == MOUNT_PATH for route in app.routes):
-        logger.warning("%s is already occupied; the Tagger tab will not load", MOUNT_PATH)
-        return
-    from modules import shared
-    from omokage import host as omokage
-    from omokage.api.app import create_app
-
-    from .settings import overrides
-
-    settings = overrides(allowed_origins(shared))
-    os.environ["OMOKAGE_MODEL_DIR"] = settings["model_dir"]
-    inner = create_app(settings_path=DATA_DIR / "settings.toml", overrides=settings)
-    # The tab frames Omokage, so the mount carries the CSP rule that lets it; WebUI's own middleware
-    # is left alone, since by the time this runs it is built and adding to it raises.
-    omokage.mount(app.router, MOUNT_PATH, inner, before=True)
-    join_lifespan(app, inner)
-    app.state.sd_webui_tagger = inner
+def is_forge(loaded) -> bool:
+    return "modules_forge.main_entry" in loaded or "modules_forge.shared" in loaded
 
 
-def join_lifespan(app, inner):
-    """Start and stop Omokage with the host.
+class Framed:
+    """Let the WebUI page frame Omokage even when a reverse proxy adds ``X-Frame-Options: DENY``.
 
-    ``lifespan_context`` is what the router enters, and it is swapped rather than the ``lifespan``
-    handler that sends the messages: the host's own start-up code runs inside it, unchanged.
+    Browsers ignore ``X-Frame-Options`` when a response carries a CSP ``frame-ancestors`` directive,
+    and a separate CSP header only adds restrictions, so any policy the proxy or Omokage sends still
+    applies. It wraps the mount, never the host: see ``mount_tagger``.
     """
-    from omokage import host as omokage
 
-    original = app.router.lifespan_context
+    header = (b"content-security-policy", b"frame-ancestors 'self'")
 
-    @asynccontextmanager
-    async def lifespan_context(host_app):
-        if host_app is not app:
-            # WebUI's other lifespans (``api_only`` among them) stay exactly as they were.
-            async with original(host_app) as state:
-                yield state
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
             return
-        async with omokage.lifespan(app, inner), original(host_app) as state:
-            yield state
 
-    app.router.lifespan_context = lifespan_context
+        async def send_with_header(message):
+            if message["type"] == "http.response.start":
+                message = {**message, "headers": [*message.get("headers", []), self.header]}
+            await send(message)
+
+        await self.app(scope, receive, send_with_header)
+
+
+def overrides(shared) -> dict:
+    """Omokage's model library and storage, and the proxy origins a browser arrives from."""
+    from .settings import overrides as settings_overrides
+
+    return settings_overrides(allowed_origins(shared))
+
+
+def allowed_origins(shared) -> list[str]:
+    raw = shared.opts.data.get(ORIGINS_OPTION) or ""
+    return [origin.strip().rstrip("/") for origin in raw.replace(",", "\n").split() if origin.strip()]
+
+
+def create_factory(shared, loaded=None):
+    loaded = sys.modules if loaded is None else loaded
+
+    def factory():
+        # Omokage declares its routes when the API modules are imported, and does so with parameters
+        # A1111's pinned FastAPI cannot read.
+        with annotated_parameters():
+            from omokage.api.app import create_app
+            from omokage.version import VERSION as OMOKAGE_VERSION
+
+        settings = overrides(shared)
+        os.environ["OMOKAGE_MODEL_DIR"] = settings["model_dir"]
+        app = create_app(settings_path=DATA_DIR / "settings.toml", overrides=settings)
+
+        async def status(_request):
+            return JSONResponse(
+                {"extension_version": VERSION, "omokage_version": OMOKAGE_VERSION, "host": "Forge" if is_forge(loaded) else "A1111"}, headers={"Cache-Control": "no-store"}
+            )
+
+        app.router.routes.insert(0, Route("/_host/status", status, methods=["GET"]))
+        return app
+
+    return factory
+
+
+def mount_tagger(demo, app, shared):
+    existing = getattr(app.state, "sd_webui_tagger", None)
+    if existing is not None:
+        return existing
+    if any(getattr(route, "path", None) == MOUNT_PATH for route in app.routes):
+        raise RuntimeError(f"Another application already occupies {MOUNT_PATH}")
+    runtime = MountedRuntime(create_factory(shared), name="sd-webui-tagger")
+    # Insert ahead of the host's catch-all, and never touch the host's middleware: Forge Neo reaches
+    # ``on_app_started`` only after the first request, when adding middleware raises.
+    app.router.routes.insert(0, Mount(MOUNT_PATH, Framed(runtime), name="sd-webui-tagger"))
+    app.state.sd_webui_tagger = runtime
+    return runtime
 
 
 def on_ui_settings():
@@ -78,8 +120,3 @@ def on_ui_tabs():
 </div>"""
         )
     return [(tab, "Tagger", "sd_tagger")]
-
-
-def allowed_origins(shared) -> list[str]:
-    raw = shared.opts.data.get(ORIGINS_OPTION) or ""
-    return [origin.strip().rstrip("/") for origin in raw.replace(",", "\n").split() if origin.strip()]

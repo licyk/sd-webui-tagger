@@ -69,8 +69,8 @@ def test_the_extension_mounts_once(tagger):
     """WebUI calls ``on_app_started`` again on a reload; the second call leaves the first mount alone."""
     from types import SimpleNamespace
 
-    from sd_webui_tagger.host import on_app_started
+    from sd_webui_tagger.host import mount_tagger
 
     mounts = [route for route in tagger.routes if getattr(route, "path", None) == "/sd-tagger"]
-    on_app_started(SimpleNamespace(server_port=7860), tagger)
+    mount_tagger(SimpleNamespace(server_port=7860), tagger, SimpleNamespace(opts=SimpleNamespace(data={})))
     assert [route for route in tagger.routes if getattr(route, "path", None) == "/sd-tagger"] == mounts

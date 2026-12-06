@@ -1,21 +1,31 @@
-"""WebUI callback entry point; Omokage is imported when the server starts."""
+"""WebUI callback entry point; Omokage is loaded when the Tagger tab is first opened."""
 
 import logging
 
-from modules import script_callbacks
+from modules import script_callbacks, shared
 
-from sd_webui_tagger.host import on_app_started, on_ui_settings, on_ui_tabs
+from sd_webui_tagger.host import mount_tagger, on_ui_settings, on_ui_tabs
 
 logger = logging.getLogger("SD-Tagger")
+_runtime = None
 
 
-def app_started(demo, app):
+def on_app_started(demo, app):
+    global _runtime
     try:
-        on_app_started(demo, app)
+        _runtime = mount_tagger(demo, app, shared)
     except Exception:
-        logger.exception("Omokage could not be mounted; the Tagger tab will not work")
+        logger.exception("Could not mount Omokage; the Tagger tab will not work")
+
+
+def on_unloaded():
+    global _runtime
+    if _runtime is not None:
+        _runtime.unload()
+        _runtime = None
 
 
 script_callbacks.on_ui_settings(on_ui_settings)
 script_callbacks.on_ui_tabs(on_ui_tabs)
-script_callbacks.on_app_started(app_started)
+script_callbacks.on_app_started(on_app_started)
+script_callbacks.on_script_unloaded(on_unloaded)

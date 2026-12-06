@@ -1,6 +1,8 @@
 [tool.ruff]
 line-length = 180
 target-version = "py311"
+# Copied verbatim from sd-webui-image-browser; keep it identical so it can be re-synced.
+extend-exclude = ["sd_webui_tagger/package_analyzer", "sd_webui_tagger/logger.py"]
 
 [tool.ruff.lint.isort]
 known-first-party = ["sd_webui_tagger", "scripts"]

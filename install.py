@@ -2,9 +2,9 @@
 
 from pathlib import Path
 
+from sd_webui_tagger.installer import install_requirements
+
 if __name__ == "__main__":
     import launch
-
-    from sd_webui_tagger.dependencies import install_requirements
 
     install_requirements(Path(__file__).with_name("requirements.txt"), launch.run_pip)

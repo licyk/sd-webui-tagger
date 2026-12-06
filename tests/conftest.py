@@ -39,12 +39,12 @@ def tagger(webui, monkeypatch):
     from starlette.responses import HTMLResponse
     from starlette.routing import Route
 
-    from sd_webui_tagger.host import on_app_started
+    from sd_webui_tagger.host import mount_tagger
 
     shared, demo = webui
-    monkeypatch.setitem(sys.modules, "modules", SimpleNamespace(shared=shared))
+    monkeypatch.setitem(sys.modules, "modules", SimpleNamespace(shared=shared, paths_internal=SimpleNamespace()))
     app = Starlette(routes=[Route("/", lambda request: HTMLResponse("<h1>WebUI</h1>"))])
-    on_app_started(demo, app)
+    mount_tagger(demo, app, shared)
     return app
 
 
