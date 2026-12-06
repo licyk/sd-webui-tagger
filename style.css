@@ -1,0 +1,5 @@
+#sd-tagger-panel { width: 100%; }
+#sd-tagger-panel .tagger-status { margin: 0.6rem 0; font-size: 0.9rem; }
+#sd-tagger-panel .tagger-status[hidden] { display: none; }
+#sd-tagger-panel .tagger-frame { width: 100%; height: max(640px, 82vh); border: 1px solid var(--border-color-primary, #888); border-radius: 0.5rem; background: var(--body-background-fill, #fff); }
+#sd-tagger-panel .tagger-frame[hidden] { display: none; }

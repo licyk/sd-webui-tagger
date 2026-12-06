@@ -1,0 +1,25 @@
+[tool.ruff]
+line-length = 180
+target-version = "py311"
+# Copied verbatim from sd-webui-image-browser; keep it identical so it can be re-synced.
+extend-exclude = ["sd_webui_tagger/package_analyzer", "sd_webui_tagger/logger.py"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["sd_webui_tagger", "scripts"]
+
+[tool.ty.environment]
+python-version = "3.11"
+extra-paths = [".", "/root/code_workspace/Omokage"]
+
+[tool.ty.analysis]
+# The host application and the model runtimes are installed where WebUI runs, not beside the source.
+allowed-unresolved-imports = ["modules", "modules.**", "gradio", "gradio.**", "torch", "torch.**", "onnx", "onnxruntime", "cv2"]
+
+[tool.ty.src]
+include = ["sd_webui_tagger", "scripts", "tests"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[dependency-groups]
+test = ["pytest>=9.2", "pytest-asyncio", "ruff", "ty", "playwright", "onnx", "onnxruntime", "Pillow"]
