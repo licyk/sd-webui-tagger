@@ -1,6 +1,6 @@
 """Run the shipped requirements through a real pip, in the interpreter WebUI installs with.
 
-    E:/Softwares/stable-diffusion-webui-forge-neo/python/python.exe tests/smoke_install_requirements.py
+    <webui-python> tests/smoke_install_requirements.py
 
 ``modules/launch_utils.py`` builds one string and runs it with ``shell=True``. A PEP 508 marker in
 that string loses its quotes on the way, and pip refuses the line with "Invalid requirement ...

@@ -1,6 +1,6 @@
 """Try the extension in Forge Neo's own interpreter, where FastAPI, Starlette and Gradio are pinned.
 
-    E:/Softwares/stable-diffusion-webui-forge-neo/python/python.exe tests/smoke_forge_neo.py
+    <webui-python> tests/smoke_forge_neo.py
 
 Mounts on a FastAPI application the way ``on_app_started`` does and drives real requests: the page and
 its assets, the socket, the status route, and a run on a one-pixel tagger.

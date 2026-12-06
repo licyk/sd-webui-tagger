@@ -2,7 +2,7 @@
 
 Run it with the interpreter WebUI uses, so Gradio is the version the tab is written against:
 
-    E:/Softwares/stable-diffusion-webui-forge-neo/python/python.exe tests/browser_host.py
+    <webui-python> tests/browser_host.py
 
 Then, in another terminal, ``python tests/browser_smoke.py``. It binds only to localhost, and the only
 login is smoke / smoke.

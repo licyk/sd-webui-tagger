@@ -9,7 +9,7 @@ known-first-party = ["sd_webui_tagger", "scripts"]
 
 [tool.ty.environment]
 python-version = "3.11"
-extra-paths = [".", "/root/code_workspace/Omokage"]
+extra-paths = ["."]
 
 [tool.ty.analysis]
 # The host application and the model runtimes are installed where WebUI runs, not beside the source.
