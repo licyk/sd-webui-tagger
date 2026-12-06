@@ -18,3 +18,6 @@ include = ["sd_webui_tagger", "scripts", "tests"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+
+[dependency-groups]
+test = ["pytest>=9.2", "pytest-asyncio", "ruff", "ty", "playwright", "onnx", "onnxruntime", "Pillow"]

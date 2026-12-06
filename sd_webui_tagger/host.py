@@ -26,14 +26,11 @@ def on_app_started(demo, app):
     settings = overrides(allowed_origins(shared))
     os.environ["OMOKAGE_MODEL_DIR"] = settings["model_dir"]
     inner = create_app(settings_path=DATA_DIR / "settings.toml", overrides=settings)
+    # The tab frames Omokage, so the mount carries the CSP rule that lets it; WebUI's own middleware
+    # is left alone, since by the time this runs it is built and adding to it raises.
     omokage.mount(app.router, MOUNT_PATH, inner, before=True)
     join_lifespan(app, inner)
     app.state.sd_webui_tagger = inner
-
-    from .frames import AllowFrames
-
-    # A proxy may answer with ``X-Frame-Options: DENY``; a CSP ``frame-ancestors`` overrides it.
-    app.add_middleware(AllowFrames)
 
 
 def join_lifespan(app, inner):

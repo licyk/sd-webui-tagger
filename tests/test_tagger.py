@@ -21,17 +21,14 @@ def test_the_tab_is_webuis_own_address(tagger):
         # The host's own pages are untouched.
         assert client.get("/").text == "<h1>WebUI</h1>"
         assert client.get("/sd-tagger/api/v1/meta").json()["name"] == "Omokage"
-
-
-def test_the_socket_answers_below_the_mount(tagger):
-    """The workbench connects to socket.io's own path below the page, which this mount answers."""
-    with browser(tagger) as client:
+        # The workbench connects to socket.io's own path below the page, which this mount answers.
         handshake = client.get("/sd-tagger/socket.io/", params={"EIO": "4", "transport": "polling"})
         assert handshake.status_code == 200 and handshake.text.startswith('0{"sid":')
         assert client.get("/socket.io/", params={"EIO": "4", "transport": "polling"}).status_code == 404
 
 
 def test_a_run_reaches_its_result_through_the_mount(tagger, tmp_models, tmp_path):
+    """A real run on a real tagger, below the mount: one application, one application's models."""
     from PIL import Image
 
     image = tmp_path / "red.png"

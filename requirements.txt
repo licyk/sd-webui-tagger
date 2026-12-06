@@ -1,1 +1,1 @@
-omokage>=0.2.1
+omokage>=0.2.2

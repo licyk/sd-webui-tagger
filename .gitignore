@@ -1,7 +1,26 @@
+# Python bytecode and test tooling
 __pycache__/
 *.py[cod]
+*.egg-info/
 .pytest_cache/
 .ruff_cache/
+.coverage
+htmlcov/
+test-results/
+
+# Environments (a WebUI or uv environment may be linked in)
 .venv/
+venv/
 node_modules/
+
+# The extension's own data: settings, database, downloaded models
 /data/
+
+# WebUI writes this into every extension directory
+/config.json
+
+# Editors and operating systems
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
