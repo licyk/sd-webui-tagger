@@ -1,2 +1,5 @@
-omokage>=0.2.3
+omokage>=0.2.6
 starlette
+torch
+onnxruntime-gpu; (platform_system == "Windows" or platform_system == "Linux") and (platform_machine == "AMD64" or platform_machine == "x86_64")
+onnxruntime; platform_system == "Darwin"
