@@ -7,6 +7,7 @@
     - https://peps.python.org/pep-0440/
 """
 
+import re
 from pathlib import Path
 from typing import Any
 
@@ -18,6 +19,7 @@ from ..config import (
 from ..logger import get_logger
 from .py_ver_cmp import PyWhlVersionComparison
 from .py_whl_parse import (
+    MarkerField,
     ParsedPyWhlRequirement,
     RequirementParser,
     get_parse_bindings,
@@ -49,69 +51,178 @@ def parse_requirement(
     return parser.parse()
 
 
-def _compare_marker_versions(
-    op: str,
-    left: str,
-    right: str,
-) -> bool:
-    """比较 marker 表达式中的版本号
+STRING_MARKER_FIELDS = frozenset(
+    {
+        "os_name",
+        "sys_platform",
+        "platform_machine",
+        "platform_python_implementation",
+        "platform_system",
+        "implementation_name",
+        # 规范把 platform_version 归为 Version | String, pip 则一律按 String 处理: 在 Windows
+        # 上它的值形如 "10.0.26300", 按版本比较会把 platform_version >= "10" 判成 False.
+        # 本地求值现在决定是否安装依赖, 因此与 pip 保持一致.
+        "platform_version",
+    }
+)
+"""PEP 508 中类型为 ``String`` 的 marker 字段"""
 
-    优先使用 PEP 440 语义比较, 失败时回退到字符串比较.
+
+def _marker_field_name(
+    marker: tuple,
+) -> str | None:
+    """找出比较表达式中被比较的 marker 字段名
+
+    两侧都是字面量时返回 ``None``, 按字面量比较处理.
 
     Args:
+        marker (tuple):
+            ``(操作符, 左操作数, 右操作数)`` 形式的比较表达式
+
+    Returns:
+        str | None: 字段名, 没有字段引用时返回 ``None``
+    """
+    for operand in (marker[1], marker[2]):
+        if isinstance(operand, MarkerField):
+            return operand.name
+    return None
+
+
+def _compare_strings(
+    left: str,
+    op: str,
+    right: str,
+) -> bool:
+    """按 PEP 508 的 ``String`` 字段规则比较 (区分大小写, 不做任何规范化)
+
+    PEP 508 对 ``String`` 字段的建议:
+
+    - ``==`` / ``!=`` / ``in`` / ``not in`` 按 Python 字符串语义
+    - ``~=`` / ``===`` 视为等价于 ``==``
+    - ``>=`` / ``<=`` 视为等价于 ``==``
+    - ``>`` / ``<`` 恒为 ``False``
+
+    ``~=`` 在 pip 中会以 ``UndefinedComparison`` 失败, 而规范允许按 ``==`` 处理; 本地求值现在
+    决定是否安装依赖, 因此沿用规范的宽松解释, 不因一个罕见的写法中断启动.
+
+    Args:
+        left (str):
+            左操作数
         op (str):
             比较操作符
-        left (str):
-            左操作数 (已转为小写)
         right (str):
-            右操作数 (已转为小写)
+            右操作数
 
     Returns:
         bool: 比较结果
     """
+    if op == "==":
+        return left == right
+    if op == "!=":
+        return left != right
+    if op == "in":
+        return left in right
+    if op == "not in":
+        return left not in right
+    if op in ("~=", "===", ">=", "<="):
+        return left == right
+    return False
+
+
+def _compare_versions_by_marker(
+    left: str,
+    op: str,
+    right: str,
+) -> bool | None:
+    """按 PEP 440 语义比较 marker 中的版本号
+
+    任一侧无法解析为版本号时返回 ``None``, 由调用方回退到字符串规则.
+    通配符 (``== "3.11.*"``) 只在 ``==`` / ``!=`` 中有意义, 其余有序比较恒为 ``False``.
+
+    Args:
+        left (str):
+            左操作数
+        op (str):
+            比较操作符
+        right (str):
+            右操作数
+
+    Returns:
+        bool | None: 比较结果, 无法按版本比较时为 ``None``
+    """
+    if op == "===":
+        return left == right
+
+    # 本地构建的 CPython 的 python_full_version 形如 "3.11.15+", 补全为合法版本号
+    candidate = f"{left}local" if left.endswith("+") else left
+    cmp = PyWhlVersionComparison(candidate)
     try:
-        left_ver = PyWhlVersionComparison(left)
-        right_ver = PyWhlVersionComparison(right)
+        cmp.parse_version(candidate)
+        cmp.parse_version(right)
+    except ValueError:
+        return None
 
-        if op == "~=":
-            matcher = right_ver.compatible_version_matcher(right)
-            return matcher(left)
-        if op == "===":
-            return left == right
+    wildcard = right.endswith(".*")
 
-        comparators = {
-            "<": lambda: left_ver < right_ver,
-            "<=": lambda: left_ver <= right_ver,
-            ">": lambda: left_ver > right_ver,
-            ">=": lambda: left_ver >= right_ver,
-            "==": lambda: left_ver == right_ver,
-            "!=": lambda: left_ver != right_ver,
-        }
-        fn = comparators.get(op)
-        return fn() if fn else False
-    except Exception:
-        # 回退到字符串比较
-        if op == "~=":
-            # ~= X.Y 等价于 >= X.Y, == X.*
-            # 字符串回退: 检查前缀匹配 + 字符串 >=
-            parts = right.split(".")
-            if len(parts) >= 2:
-                prefix = ".".join(parts[:-1]) + "."
-                return left >= right and left.startswith(prefix)
-            return left >= right
-        if op == "===":
-            return left == right
+    if op == "==":
+        return cmp.version_match(right, candidate)
+    if op == "!=":
+        return not cmp.version_match(right, candidate)
+    if wildcard:
+        # 通配符不是有序比较的有效操作数
+        return False
+    if op == "~=":
+        try:
+            return cmp.compatible_version_matcher(right)(candidate)
+        except ValueError:
+            return None
+    if op == ">=":
+        return cmp.compare_versions(candidate, right, ignore_local=True) >= 0
+    if op == "<=":
+        return cmp.compare_versions(candidate, right, ignore_local=True) <= 0
+    if op == ">":
+        return cmp.exclusive_gt(candidate, right)
+    if op == "<":
+        return cmp.exclusive_lt(candidate, right)
+    return None
 
-        string_comparators = {
-            "<": lambda: left < right,
-            "<=": lambda: left <= right,
-            ">": lambda: left > right,
-            ">=": lambda: left >= right,
-            "==": lambda: left == right,
-            "!=": lambda: left != right,
-        }
-        fn = string_comparators.get(op)
-        return fn() if fn else False
+
+def _compare_marker_values(
+    marker: tuple,
+) -> bool:
+    """按 marker 字段类型比较比较表达式两侧的值
+
+    Args:
+        marker (tuple):
+            ``(操作符, 左操作数, 右操作数)`` 形式的比较表达式
+
+    Returns:
+        bool: 比较结果
+    """
+    op = marker[0]
+    left = str(marker[1])
+    right = str(marker[2])
+    field = _marker_field_name(marker)
+
+    if field in STRING_MARKER_FIELDS:
+        return _compare_strings(left, op, right)
+
+    if field == "extra":
+        # PEP 685: extra 名比较前规范化
+        normalized_left = re.sub(r"[-_.]+", "-", left).lower()
+        normalized_right = re.sub(r"[-_.]+", "-", right).lower()
+        return _compare_strings(normalized_left, op, normalized_right)
+
+    if op in ("in", "not in"):
+        return _compare_strings(left, op, right)
+
+    # Version 与 Version | String 字段: 两侧都能解析为版本号时按 PEP 440 比较, 否则回退到
+    # 字符串规则. 规范明确要求 Version | String 字段不应无条件按 String 处理, 否则在按版本
+    # 比较才有意义的平台上 (如 macOS 的 platform_release) 会给出错误结论.
+    version_result = _compare_versions_by_marker(left, op, right)
+    if version_result is not None:
+        return version_result
+    return _compare_strings(left, op, right)
 
 
 def evaluate_marker(
@@ -120,7 +231,10 @@ def evaluate_marker(
     """评估 PEP 508 marker 表达式, 判断当前环境是否符合要求
 
     PEP 508 规则:
-    - 版本比较操作符 (``<``, ``<=``, ``>``, ``>=``, ``==``, ``!=``, ``~=``) 使用 PEP 440 语义
+    - ``String`` 字段 (``platform_system`` 等) 区分大小写, ``>`` / ``<`` 恒为 ``False``,
+      ``>=`` / ``<=`` / ``~=`` / ``===`` 等价于 ``==``
+    - ``Version`` 与 ``Version | String`` 字段 (``python_version`` 等) 使用 PEP 440 语义,
+      无法解析为版本号时回退到字符串规则
     - ``in`` / ``not in`` 使用字符串包含语义
     - ``and`` / ``or`` 使用逻辑运算
 
@@ -145,20 +259,7 @@ def evaluate_marker(
         right = evaluate_marker(marker[2])
         return (left and right) if op == "and" else (left or right)
 
-    left = str(marker[1]).lower()
-    right = str(marker[2]).lower()
-
-    # 字符串包含操作
-    if op == "in":
-        return left in right
-    if op == "not in":
-        return left not in right
-
-    # 版本比较操作
-    if op in ("<", "<=", ">", ">=", "==", "!=", "~=", "==="):
-        return _compare_marker_versions(op, left, right)
-
-    return False
+    return _compare_marker_values(marker)
 
 
 def parse_requirement_to_list(

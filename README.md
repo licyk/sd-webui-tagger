@@ -119,6 +119,9 @@ downloaded.
 Two more checks run against the interpreter WebUI uses, so Gradio and FastAPI are the pinned versions:
 
 ```bash
+# The shipped requirements, resolved by that interpreter's pip (nothing is installed)
+E:/Softwares/stable-diffusion-webui-forge-neo/python/python.exe tests/smoke_install_requirements.py
+
 # Everything except a browser, in Forge Neo's own interpreter
 E:/Softwares/stable-diffusion-webui-forge-neo/python/python.exe tests/smoke_forge_neo.py
 
@@ -126,6 +129,10 @@ E:/Softwares/stable-diffusion-webui-forge-neo/python/python.exe tests/smoke_forg
 E:/Softwares/stable-diffusion-webui-forge-neo/python/python.exe tests/browser_host.py --data-dir /tmp/tagger-browser
 python tests/browser_smoke.py --url http://127.0.0.1:17864
 ```
+
+`install.py` evaluates each requirement's environment marker against the interpreter that installs,
+then hands WebUI's `run_pip` a marker-free requirement: WebUI runs pip through a shell, which strips
+the quotes a marker needs.
 
 The browser fixture listens only on `127.0.0.1:17864`, with test credentials `smoke` / `smoke`. Set
 `OMOKAGE_E2E_CHANNEL` to name an installed browser, for example `msedge`, and `TAGGER_SCREENSHOT` for

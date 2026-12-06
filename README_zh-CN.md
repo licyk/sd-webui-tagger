@@ -82,6 +82,9 @@ Python 测试需要能 import Omokage（已安装，或用 `PYTHONPATH` 指向�
 另有两项检查在 WebUI 实际使用的解释器中运行，因此 Gradio 与 FastAPI 都是被锁定的版本：
 
 ```bash
+# 用该解释器的 pip 解析扩展自带的 requirements（不会安装任何东西）
+E:/Softwares/stable-diffusion-webui-forge-neo/python/python.exe tests/smoke_install_requirements.py
+
 # 除浏览器外的全部检查，使用 Forge Neo 自己的解释器
 E:/Softwares/stable-diffusion-webui-forge-neo/python/python.exe tests/smoke_forge_neo.py
 
@@ -91,6 +94,9 @@ python tests/browser_smoke.py --url http://127.0.0.1:17864
 ```
 
 浏览器夹具只监听 `127.0.0.1:17864`，测试账号为 `smoke` / `smoke`。用 `OMOKAGE_E2E_CHANNEL` 指定已安装的浏览器（例如 `msedge`），用 `TAGGER_SCREENSHOT` 指定截图路径。
+
+`install.py` 先用即将安装依赖的解释器求值每条依赖的环境标记，再把去掉标记的依赖交给 WebUI 的
+`run_pip`：WebUI 通过 shell 执行 pip，而 shell 会吃掉标记里必须的引号。
 
 ## 许可证
 

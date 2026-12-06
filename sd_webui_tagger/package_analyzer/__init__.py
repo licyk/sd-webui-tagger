@@ -45,6 +45,7 @@ from .py_ver_cmp import (
 
 # Requirements 解析
 from .py_whl_parse import (
+    MarkerField,
     ParsedPyWhlRequirement,
     RequirementParser,
     get_parse_bindings,
@@ -103,6 +104,7 @@ __all__ = [
     "parse_wheel_to_package_name",
     # requirement_parser / py_whl_parse
     "ParsedPyWhlRequirement",
+    "MarkerField",
     "RequirementParser",
     "get_parse_bindings",
     "parse_requirement",

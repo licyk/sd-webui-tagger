@@ -16,6 +16,40 @@ from typing import (
 )
 
 
+class MarkerField(str):
+    """marker 表达式中的环境字段引用
+
+    值就是该字段在当前环境中的绑定值, 因此可以当作普通字符串参与比较;
+    ``name`` 保留字段名, 让求值时能按 PEP 508 的字段类型选择比较规则.
+
+    Attributes:
+        name (str):
+            PEP 508 定义的字段名
+    """
+
+    name: str
+
+    def __new__(
+        cls,
+        value: str,
+        name: str,
+    ) -> "MarkerField":
+        """创建字段引用
+
+        Args:
+            value (str):
+                字段在当前环境中的绑定值
+            name (str):
+                字段名
+
+        Returns:
+            MarkerField: 字段引用
+        """
+        instance = super().__new__(cls, value)
+        instance.name = name
+        return instance
+
+
 class ParsedPyWhlRequirement(NamedTuple):
     """解析后的依赖声明信息
 
@@ -561,7 +595,7 @@ class RequirementParser(Parser):
                 end_pos = self.pos + len(var)
                 if end_pos >= self.len or not (self.text[end_pos].isalnum() or self.text[end_pos] == "_"):
                     self.pos = end_pos
-                    return self.bindings.get(var, var)
+                    return MarkerField(self.bindings.get(var, var), var)
 
         return self.parse_python_str()
 
