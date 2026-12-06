@@ -1,2 +1,1 @@
-hanakura>=0.1.9
-starlette
+omokage>=0.2.1

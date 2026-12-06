@@ -1,8 +1,20 @@
 [tool.ruff]
-line-length = 160
-target-version = "py310"
-# Copied verbatim from comfyui-image-browser; keep it identical so it can be re-synced.
-extend-exclude = ["sd_webui_model_hub/package_analyzer", "sd_webui_model_hub/logger.py"]
+line-length = 180
+target-version = "py311"
+
+[tool.ruff.lint.isort]
+known-first-party = ["sd_webui_tagger", "scripts"]
+
+[tool.ty.environment]
+python-version = "3.11"
+extra-paths = [".", "/root/code_workspace/Omokage"]
+
+[tool.ty.analysis]
+# The host application and the model runtimes are installed where WebUI runs, not beside the source.
+allowed-unresolved-imports = ["modules", "modules.**", "gradio", "gradio.**", "torch", "torch.**", "onnx", "onnxruntime", "cv2"]
+
+[tool.ty.src]
+include = ["sd_webui_tagger", "scripts", "tests"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

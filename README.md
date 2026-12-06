@@ -1,112 +1,86 @@
-# SD WebUI Model Hub
+# SD WebUI Tagger
 
-English | [简体中文](README_zh-CN.md)
+[简体中文](README_zh-CN.md)
 
-A model management and download extension for Stable Diffusion WebUI (A1111) and Forge, powered by [Hanakura](https://github.com/licyk/Hanakura).
+Interrogate images from inside Stable Diffusion WebUI (A1111 and Forge), powered by
+[Omokage](https://github.com/licyk/Omokage).
 
-The extension embeds the native Hanakura interface in the **Model Hub** tab. It supports searching model sources, downloading from direct links and Hugging Face / ModelScope repositories, managing download queues, and browsing, identifying, moving, renaming, and deleting local models. Available model sources and download capabilities are provided by Hanakura.
+The **Tagger** tab serves Omokage's own workbench on WebUI's server: tag with the WD taggers, caption
+with BLIP, GIT, BLIP-2, a visual chat model or an sd-scripts checkpoint; interrogate one image, a
+selection, a pasted image or a folder on the server; review each result; and write it beside the image
+as a caption file.
 
-## Installation
+- **The same server, the same login.** Omokage is mounted below WebUI's routes (`/sd-tagger/`), so it
+  needs no second port and WebUI's own authentication covers it, including its socket and its static
+  files. A reverse proxy that already forwards WebUI forwards this too.
+- **One Omokage per WebUI process.** Its lifecycle is joined to WebUI's: the job scheduler, the
+  configuration watcher and the socket start and stop with the server.
+- **WebUI-sized work.** A folder on the server can be interrogated as a whole, its captions written
+  where they belong (replace, keep, fill what is empty, before or after what is there), which is what a
+  WebUI user already has: a folder of training images.
 
-Requires Python 3.10 or newer.
+## Install
 
-### Option 1: Install through WebUI
-
-1. Open **Extensions → Install from URL** in WebUI.
-2. Enter `https://github.com/licyk/sd-webui-model-hub.git` and click **Install**.
-3. Fully restart WebUI. Dependencies will be installed automatically, and the **Model Hub** tab will become available.
-
-### Option 2: Install from the command line
-
-Open a terminal in the WebUI root directory (the directory containing the `extensions` folder) and run:
+Python 3.11 or newer, the same interpreter WebUI runs.
 
 ```bash
-git clone https://github.com/licyk/sd-webui-model-hub.git extensions/sd-webui-model-hub
+cd stable-diffusion-webui/extensions
+git clone https://github.com/licyk/sd-webui-tagger.git sd-webui-tagger
 ```
 
-Start or fully restart WebUI after installation. Dependencies will be installed automatically, and the **Model Hub** tab will become available.
+Restart WebUI. `install.py` installs [Omokage](https://pypi.org/project/omokage/) into that
+interpreter on the next start; the tab appears once it has.
 
-## Usage
+## Use
 
-1. Open the **Model Hub** tab. It opens the local library at **All folders** by default; switch to a single directory when needed.
-2. Search for models, select repository files, or enter a download URL in the embedded interface. Recognized model types suggest a matching destination; choose a directory manually for unrecognized files downloaded from direct links.
-3. By default, WebUI model lists refresh automatically after downloads finish or local models change. Refreshes wait until any active generation task finishes.
+Open the **Tagger** tab. It is Omokage's workbench, at `/sd-tagger/` under WebUI's own address.
 
-Refreshes use the host's existing Gradio buttons for Checkpoints, VAEs, Extra Networks, and available ControlNet controls. Each browser page receives updates independently. Downloaded models are not selected or loaded automatically. Components without a matching refresh control, and some upscalers, require a manual refresh or a WebUI restart.
+- **Models**: the taggers need `omokage[tags]`'s ONNX Runtime; the caption models need its torch extra.
+  A model downloads when it is chosen; the files live in `data/models/` beside this extension.
+- **Images**: upload or paste them, or name a folder **of the machine WebUI runs on**. The run then
+  reads every image in it, with each caption written beside its own image.
+- **Results**: stream in as the model works; the footer shows the run, and History keeps every one of
+  them, with its parameters and outputs.
 
-The tab displays the Model Hub interface directly, without an extra toolbar, connection success message, or model directory paths. Error messages appear only when the connection fails, authentication expires, or frontend assets are missing.
-Opening the native interface separately also uses WebUI authentication. Keep a WebUI page open to receive automatic updates to the host's model lists.
+WebUI model lists are not involved: this extension does not load models into WebUI, and it never
+touches the Stable Diffusion models it is served beside.
 
-## Model directories
+## Settings
 
-The extension reads the host's runtime configuration instead of assuming that all models live in the default `models` folder.
+**Settings → Tagger (Omokage)**:
 
-The local library's root selector starts with **All folders**, which shows the folders of every model directory side by side, including extra directories outside `models`. A directory with model files at its top level, such as `models/Lora`, appears as one folder under its own name so its files stay together; same-named folders are labelled by their directory. The extension keeps it on, so its switch in Model Hub's settings is disabled.
-Reloading the extension interface always opens **All folders**, regardless of the previously selected directory. After opening it, manually selected directories are not reset by background polling.
-
-**All model directories** points to the host's actual `models_path`.
-Portable installations use the redirected model directory. This entry lets you browse all its subdirectories, including unregistered custom categories.
-Existing category entries and download destinations remain available. Custom model paths outside this root are still accessible through their own entries.
-
-| Model type | Directory source |
+| Setting | What it does |
 | --- | --- |
-| Checkpoint | `sd_models.model_path`, `--ckpt-dir` and Forge Classic's `--ckpt-dirs`; the custom directory takes priority for downloads |
-| VAE | Default VAE directory, `--vae-dir` and `--vae-dirs` |
-| LoRA / LyCORIS | `--lora-dir`, `--lyco-dir-backcompat` and `--lora-dirs` |
-| Embedding / Hypernetwork | `--embeddings-dir`, `--hypernetwork-dir` |
-| Forge diffusion model | Uses the Checkpoint download directory |
-| Forge text encoder | `models/text_encoder`, `--text-encoder-dir` and `--text-encoder-dirs` |
-| ControlNet | Directories from loaded ControlNet / Forge modules, launch arguments (including `--controlnet-dirs`), and additional directory settings |
-| Forge preprocessor | Forge's actual preprocessor directory |
-| Upscaler | Model directories of registered upscalers and custom directories |
+| Model directory | Where Omokage keeps its model library; empty uses `data/models/` in the extension. Restart WebUI after changing it. |
+| Proxy origins | Extra origins a browser may arrive from, for a reverse proxy that rewrites `Origin` (`https://example.com`). Restart WebUI after changing it. |
 
-Forge Classic's repeatable `--*-dirs` options, including the ones added by `--forge-ref-a1111-home`, `--forge-ref-comfy-home` and `--forge-ref-comfy-yaml`, appear as separate "(extra)" entries. Like the host, missing ones are skipped; they are scanned but never used as download destinations. Stable Diffusion WebUI (A1111) has no such options and is unaffected.
+`OMOKAGE_MODEL_DIR` set in WebUI's environment wins over the setting's default.
 
-Duplicate directories, including symbolic links to the same location, are merged. Directory IDs remain stable across restarts. The host manages the directory list, which is locked in Model Hub; fully restart WebUI after changing launch arguments or directory settings. Type hints do not override Hanakura's file identification results. Registering a directory does not mean the host can load every model architecture.
+## How it is served
 
-Extension data is stored in `data/` inside the extension directory, including `settings.toml`, the database, download history, and caches. This directory is excluded by `.gitignore`. Model files are saved directly to the model directories above. WebUI model sidecar metadata can be enabled in Hanakura's download settings.
+`omokage.host` mounts the application at WebUI's root (`before=True`, ahead of any catch-all), with
+Omokage's lifespan joined to WebUI's. The API, the socket and the workbench all answer below
+`/sd-tagger/`; the workbench derives its own base URL from the address its script was loaded from, so
+WebUI's sub-path and a proxy prefix need no configuration.
 
-## Settings and deployment
+Extension data — settings, the database, downloaded models — is in `data/`, excluded by `.gitignore`.
+Omokage's own settings are edited in the tab, not in WebUI's settings page; `data/settings.toml`
+holds them.
 
-WebUI **Settings → Hanakura** provides:
-
-- Automatic refresh of WebUI model lists after downloads finish or models change.
-- An external reverse proxy URL for OAuth, such as `https://example.com/webui/sd-model-hub`. It must include both the WebUI subpath and the extension path. Fully restart WebUI after changing it. OAuth client settings are still configured in Hanakura.
-
-The service runs under `/sd-model-hub/` on WebUI's existing HTTP server; it does not start a second HTTP server. When WebUI uses a subpath, the browser URL is `<WebUI subpath>/sd-model-hub/`. Reverse proxies must forward both HTTP and WebSocket traffic under this path.
-
-When Gradio login is enabled, the entire extension, including static pages, APIs, and WebSockets, validates the host session. Both Gradio 3 and 4 cookie formats are supported. No separate Hanakura token is required. API-only mode uses HTTP Basic authentication from `--api-auth`. The regular graphical interface uses Gradio login; `--api-auth` does not replace authentication for the graphical interface.
-
-The extension grants the same file operation permissions as local model management and is intended for trusted WebUI users. Locked model roots control host directory configuration; they are not a filesystem sandbox. Hanakura itself allows explicit download paths and local imports.
-
-## Development and validation
-
-`scripts/model_hub_setup.py` registers WebUI callbacks, `sd_webui_model_hub/` adapts the host, and `javascript/model_hub.js` handles the iframe and refresh controls. The extension does not modify host or Hanakura source files.
-
-After installing development dependencies, run these checks in an environment that can import Hanakura:
+## Development
 
 ```bash
-python -m pytest -q
-python -m ruff check .
-python -m ruff format --check .
-node --check javascript/model_hub.js
-node --test tests/test_panel.mjs
+uv venv .venv --python 3.11
+uv pip install --python .venv/bin/python -e ../Omokage pytest ruff ty
+.venv/bin/python -m pytest -q
+.venv/bin/python -m ruff check . && .venv/bin/python -m ruff format --check .
+.venv/bin/python -m ty check          # reads ../Omokage (see pyproject.toml)
+node --check javascript/tagger.js
 ```
 
-Tests cover directory mapping, both Gradio session formats, API-only authentication, mount subpaths, Socket.IO, real download workers, host change notifications, the minimal embedded interface, and lifecycle cleanup. They use temporary directories and simulated HTTP model sources without reading or downloading real model weights.
+The checked-in tests drive the real mount: the real workbench, a real run on a real (tiny) ONNX
+tagger, and a folder whose caption is really written.
 
-The sub-application starts in WebUI's current event loop on the first authenticated request. Cleanup handles normal host shutdown, server event loop exit, and script unloading, including Forge's behavior of calling `on_app_started` after the server starts.
+## Licence
 
-Optional browser checks require Gradio 4, Playwright / Chromium, and a built Hanakura frontend. The test fixture uses temporary directories and does not load Stable Diffusion:
-
-```bash
-PYTHONPATH=. python tests/browser_host.py --data-dir /tmp/model-hub-test --dist /path/to/hanakura/webui/dist
-# Run in another terminal, then stop the fixture with Ctrl+C after checking:
-node tests/browser_smoke.mjs
-```
-
-The fixture listens only on `127.0.0.1:17863`, with test credentials `smoke / smoke`. Use `PLAYWRIGHT_MODULE`, `CHROMIUM_PATH`, and `MODEL_HUB_TEST_URL` to specify existing test tools and the target URL.
-
-## License
-
-This project is licensed under [GNU GPLv3](LICENSE).
+[GPL-3.0-only](LICENSE).
