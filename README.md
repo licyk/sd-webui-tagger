@@ -119,14 +119,17 @@ downloaded.
 Two more checks run against the interpreter WebUI uses, so Gradio and FastAPI are the pinned versions:
 
 ```bash
-# The shipped requirements, resolved by that interpreter's pip (nothing is installed)
-E:/Softwares/stable-diffusion-webui-forge-neo/python/python.exe tests/smoke_install_requirements.py
+# <webui-python> is the Python of your WebUI installation, for example
+# "<webui>/python/python.exe" on Windows or "<webui>/venv/bin/python" on Linux/macOS.
 
-# Everything except a browser, in Forge Neo's own interpreter
-E:/Softwares/stable-diffusion-webui-forge-neo/python/python.exe tests/smoke_forge_neo.py
+# The shipped requirements, resolved by that interpreter's pip (nothing is installed)
+<webui-python> tests/smoke_install_requirements.py
+
+# Everything except a browser, in WebUI's own interpreter
+<webui-python> tests/smoke_forge_neo.py
 
 # A real Gradio host with the tab; leave it running, then drive it from another terminal
-E:/Softwares/stable-diffusion-webui-forge-neo/python/python.exe tests/browser_host.py --data-dir /tmp/tagger-browser
+<webui-python> tests/browser_host.py --data-dir /tmp/tagger-browser
 python tests/browser_smoke.py --url http://127.0.0.1:17864
 ```
 
